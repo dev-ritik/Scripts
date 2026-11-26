@@ -106,7 +106,7 @@ class HingeProvider(MemoryProvider):
 
                 messages.append(
                     Message(
-                        _dt,
+                        _dt.astimezone(timezone.utc).replace(tzinfo=None),
                         chat_data.message_type,
                         text,
                         sender=configs.USER if chat_data.message_type == MessageType.SENT else chat_name,
@@ -142,7 +142,7 @@ class HingeProvider(MemoryProvider):
 
             messages.append(
                 Message(
-                    _dt,
+                    _dt.astimezone(timezone.utc).replace(tzinfo=None),
                     MessageType.SENT,
                     text,
                     sender=configs.USER,  # Hinge just gives own likes

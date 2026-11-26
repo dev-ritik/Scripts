@@ -21,6 +21,7 @@ def get_available_providers() -> list:
     from provider.github_provider import GitHubProvider
     from provider.airtel_provider import AirtelProvider
     from provider.spotify_provider import SpotifyProvider
+    from provider.zerodha_provider import ZerodhaProvider
 
     # Only get providers that are in .env
     enabled_providers = os.environ.get('ENABLED_PROVIDERS', '').split(',')
@@ -39,6 +40,7 @@ def get_available_providers() -> list:
         GitHubProvider,
         AirtelProvider,
         SpotifyProvider,
+        ZerodhaProvider,
     ]
 
     if not enabled_providers:

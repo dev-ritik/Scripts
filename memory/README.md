@@ -97,15 +97,15 @@ We shall be using the unencrypted iMessage database (on mac) to get the messages
   - If it was checked earlier, macOS will ask for your old password. 
 - Click `Apply` and/or `Back Up Now`
 - Open the path `~/Library/Application Support/MobileSync/Backup/` in finder
-- Rename the file `3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28` as sms.db
-- Copy the sms.db file to the `data/imessage` folder here
+- Rename the file `3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28` as `sms.db`
+- Copy the `sms.db` file to the `data/imessage` folder here
 - Update the `data/profile.json` file: `provider_details.imessage.chat_identifier` section (example below) and add all the different `chat_identifier` from the `chat` table in `sms.db` (could need some mysql explorer) to label the chats (`IMessageProvider._get_all_chats()` to get all ids)
-- Attachments are stored in Manifest.db. Copy the same to the `data/imessage` folder (only needed for attachment setup. Not needed for the web app)
-- Make appropriate modifications and run `IMessageProvider.get_script_for_attachment()`
+- Attachments are stored in `Manifest.db`. Copy the same to the `data/imessage` folder (only needed for attachment setup. Not needed for the web app)
+- Make appropriate modifications and run `IMessageProvider.get_script_for_attachment()`. This script depends on the files before.
   - This shall give you a script `copy_attachments.sh`
   - Copy this script to mac and run it
     - If `cp` fails with `Operation not permitted`, you may need to give full system access to the terminal
-  - Copy the generated attachments folder to the `data/imessage/` folder
+  - Copy the generated attachments folder to the `data/imessage/` folder and merge if already there. iOS might clean it up so keep the older attachments.
 
 #### Google Maps
 Google Maps timeline collects data on the device. We can export it using the following steps:
@@ -175,6 +175,13 @@ async def merge(new_path='new_data/airtel'):
 - Hit the `Extended streaming history`
 - Wait for the email. Download the zip
 - Extract the contents in `data/spotify`
+
+
+#### Zerodha
+- Open Kite >> Console >> Reports >> Tradebook
+- Zerodha offers csv of the transactions for an year at a time
+- Put the csv files in `data/zerodha`. File name doesn't matter
+
 
 ### Web app setup
 - Run `pip install -r requirements.txt`

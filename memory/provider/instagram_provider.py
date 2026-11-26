@@ -231,8 +231,10 @@ class InstagramProvider(MemoryProvider):
                     'voice_call': True,
                     'voice_call_status': 'Missed'
                 })
+            elif text == 'Sent a doodle. Update your app to view. Update':
+                text = 'Sent a doodle'
 
-            message_type = MessageType.SENT if sender_name == InstagramProvider.PLATFORM_USERNAME else MessageType.RECEIVED
+            message_type = MessageType.SENT if sender_name == USER else MessageType.RECEIVED
 
             if pattern and pattern.search(text) is None:
                 continue
