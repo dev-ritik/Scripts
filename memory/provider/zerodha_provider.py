@@ -158,14 +158,14 @@ class ZerodhaProvider(MemoryProvider):
                         print(f'ERROR: {filepath=} {ex}')
                         continue
 
-        for (symbol, segment, trade_type, dt), batch in batches.items():
+        for (symbol, _, trade_type, dt), batch in batches.items():
 
             quantity = batch["quantity"]
             avg_price = batch["total_value"] / quantity if quantity else 0
 
             text = (
                 f"{trade_type} {quantity:g} {symbol} "
-                f"@ ₹{avg_price:.2f} ({segment})"
+                f"@ ₹{avg_price:.2f}"
             )
 
             if pattern and not pattern.search(text):
