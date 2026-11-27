@@ -8,7 +8,7 @@ from typing import List, Tuple
 
 import aiofiles
 
-from configs import USER
+from configs import USER, MINIMUM_DATE, MAXIMUM_DATE
 from init import DATA_DIR
 from profile import get_all_imessage_chat_ids_from_senders
 from provider.base_provider import MemoryProvider, Message, MediaType, MessageType
@@ -104,6 +104,50 @@ class IMessageProvider(MemoryProvider):
     @staticmethod
     def query_manifest_db(query, params):
         return IMessageProvider.query_db_db(query, params, 'Manifest.db')
+
+    async def get_profile_sections(self, person_profile: dict) -> dict:
+        chat_identifier = person_profile.get('provider_details', {}).get('imessage', {}).get('chat_identifier')
+        if not chat_identifier:
+            return {}
+
+        messages = await self.fetch(start_date=MINIMUM_DATE, end_date=MAXIMUM_DATE, senders=[person_profile.get('display_name')])
+
+        return {
+            "id": "imessage",
+            "subtitle": "Messaging history",
+            "icon": "fab fa-apple",
+            "color": "#22c55e",
+
+            "groups": [
+                {
+                    "type": "stats",
+                    "items": [
+                        {"label": "Received", "value": len(messages)},
+                    ]
+                },
+                {
+                    "type": "details",
+                    "items": [
+                        {
+                            "icon": "far fa-calendar-alt",
+                            "label": "First interaction",
+                            "value": messages[0].datetime.date()
+                        },
+                        {
+                            "icon": "far fa-clock",
+                            "label": "Last interaction",
+                            "value": messages[-1].datetime.date()
+                        }
+                    ]
+                },
+                {
+                    "type": "tags",
+                    "label": "Connected identifiers",
+                    "icon": "fas fa-at",
+                    "items": chat_identifier
+                }
+            ]
+        }
 
     async def _fetch(self,
                      start_date: date,

@@ -140,15 +140,14 @@ async def user_profile(display_name):
     if not person:
         abort(404, description="Contact not found in Memory Aggregator database.")
 
-    provider_details = person.get("provider_details", {})
+    aggregator = MemoryAggregator.get_instance()
+    profile_sections = await aggregator.get_profile_sections(person)
     return render_template(
         'user_profile.html',
         display_name=person["display_name"],
         dp=person["dp"],
         name_regex=person.get("name_regex", ""),
-        immich_details=provider_details.get("immich", {}),
-        imessage_details=provider_details.get("imessage", {}),
-        hinge_details=provider_details.get("hinge", {})
+        profile_sections=profile_sections,
     )
 
 @app.route("/circles")

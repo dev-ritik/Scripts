@@ -61,6 +61,32 @@ class HingeProvider(MemoryProvider):
             "matched_like_times": matched_like_times, # This is local to show correctly on the UI
         }
 
+    async def get_profile_sections(self, person_profile: dict) -> dict:
+        like_time = person_profile.get('provider_details', {}).get('hinge', {}).get('like_time', '')[:10]
+        if not like_time:
+            return {}
+
+        return {
+            "id": "hinge",
+            "subtitle": "Like timeline",
+            "icon": "fas fa-heart",
+            "color": "#8b5cf6",
+            "status": "Connected",
+
+            "groups": [
+                {
+                    "type": "details",
+                    "items": [
+                        {
+                            "icon": "far fa-calendar-alt",
+                            "label": "First recorded activity",
+                            "value": like_time
+                        }
+                    ]
+                }
+            ]
+        }
+
     async def _fetch(self,
                      start_date: date,
                      end_date: date,
@@ -71,6 +97,7 @@ class HingeProvider(MemoryProvider):
         messages = []
 
         if senders:
+            # TODO: Now Hinge can provide data of other users
             if len(senders) != 1:
                 return messages
             if senders[0].lower() != configs.USER.lower():

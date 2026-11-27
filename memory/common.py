@@ -144,3 +144,16 @@ class MemoryAggregator:
         if provider not in self.providers:
             return None
         return await self.providers[provider].get_asset(asset_id)
+
+    async def get_profile_sections(self, person_profile: dict):
+        sections = []
+
+        for provider in self.providers.values():
+            profile_sections = await provider.get_profile_sections(person_profile)
+            if not profile_sections:
+                continue
+            profile_sections['title']= provider.NAME
+
+            sections.append(profile_sections)
+
+        return sections

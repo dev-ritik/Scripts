@@ -151,6 +151,9 @@ class MemoryProvider(ABC):
         """
         return NotImplementedError
 
+    async def get_profile_sections(self, person_profile: dict) -> dict:
+        pass
+
     async def fetch(self,
                     on_date: Optional[date] = None,
                     start_date: Optional[date] = None,

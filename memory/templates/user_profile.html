@@ -28,56 +28,107 @@
         </div>
     </div>
 
-    <div class="profile-details-section">
-        <div class="section-title">Connected Ingestion Streams</div>
-        <ul class="provider-stream-list">
+    {% for section in profile_sections %}
 
-            <li>
-                <div class="provider-item-layout">
-                    <i class="fas fa-images provider-icon immich-color"></i>
-                    <div class="provider-meta">
-                        <span class="provider-label">Immich Facial ID Lookup</span>
-                        <span class="provider-value font-mono">
-                            {{ immich_details.get('person_id') or 'Not Linked' }}
+    <div class="profile-details-section provider-card"
+         id="provider-{{ section['id'] }}">
+
+        <!-- Provider Header -->
+        <div class="provider-card-header">
+
+            <div class="provider-heading">
+                <div class="provider-avatar"
+                     style="background: {{ section['color'] }}18;
+                        color: {{ section['color'] }};">
+                    <i class="{{ section['icon'] }}"></i>
+                </div>
+
+                <div class="provider-heading-text">
+                    <div class="provider-title">
+                        {{ section['title'] }}
+                    </div>
+                    <div class="provider-subtitle">
+                        {{ section['subtitle'] }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Provider Groups -->
+        <div class="provider-groups">
+
+            {% for group in section['groups'] %}
+
+            {% if group['type'] == 'stats' %}
+
+            <div class="provider-stats">
+
+                {% for item in group['items'] %}
+                <div class="provider-stat">
+                    <div class="provider-stat-value">
+                        {{ "{:,}".format(item['value']) }}
+                    </div>
+                    <div class="provider-stat-label">
+                        {{ item['label'] }}
+                    </div>
+                </div>
+                {% endfor %}
+
+            </div>
+
+            {% elif group['type'] == 'details' %}
+
+            <div class="provider-detail-list">
+
+                {% for item in group['items'] %}
+                <div class="provider-detail">
+
+                    <i class="{{ item['icon'] }} detail-icon"></i>
+
+                    <div class="provider-detail-content">
+                        <span class="provider-detail-label">
+                            {{ item['label'] }}
+                        </span>
+
+                        <span class="provider-detail-value
+                            {% if item.get('monospace') %}font-mono{% endif %}">
+                            {{ item['value'] }}
                         </span>
                     </div>
-                </div>
-            </li>
 
-            <li>
-                <div class="provider-item-layout">
-                    <i class="fab fa-apple provider-icon imessage-color"></i>
-                    <div class="provider-meta">
-                        <span class="provider-label">iMessage Handles / Envelopes</span>
-                        <div class="imessage-identifiers">
-                            {% for identifier in imessage_details.get('chat_identifier', []) %}
-                                <span class="identifier-pill">{{ identifier }}</span>
-                            {% else %}
-                                <span class="provider-value italic text-muted">No explicit chat channels connected.</span>
-                            {% endfor %}
-                        </div>
-                    </div>
                 </div>
-            </li>
+                {% endfor %}
 
-            <li>
-                <div class="provider-item-layout">
-                    <i class="fas fa-heart provider-icon hinge-color"></i>
-                    <div class="provider-meta">
-                        <span class="provider-label">Hinge Match Timeline</span>
-                        <span class="provider-value">
-                            {% if hinge_details.get('match_time') %}
-                                <i class="far fa-calendar-alt text-muted" style="font-size: 11px;"></i> Connected since {{ hinge_details.get('match_time') }}
-                            {% else %}
-                                No connected matching activity logs.
-                            {% endif %}
-                        </span>
-                    </div>
+            </div>
+
+            {% elif group['type'] == 'tags' %}
+
+            <div class="provider-tags-group">
+
+                <div class="provider-tags-heading">
+                    {% if group.get('icon') %}
+                    <i class="{{ group['icon'] }}"></i>
+                    {% endif %}
+                    {{ group.get('label', '') }}
                 </div>
-            </li>
 
-        </ul>
+                <div class="provider-tags">
+                    {% for item in group['items'] %}
+                    <span class="identifier-pill">{{ item }}</span>
+                    {% endfor %}
+                </div>
+
+            </div>
+
+            {% endif %}
+
+            {% endfor %}
+
+        </div>
     </div>
+
+    {% endfor %}
 </div>
 
 <style>
@@ -222,18 +273,6 @@
     gap: 15px;
 }
 
-.provider-icon {
-    font-size: 18px;
-    width: 24px;
-    text-align: center;
-    margin-top: 2px;
-}
-
-/* Custom platform colors following layout specifications */
-.immich-color { color: #ff5722; }
-.imessage-color { color: #22c55e; }
-.hinge-color { color: #8b5cf6; }
-
 .provider-meta {
     display: flex;
     flex-direction: column;
@@ -277,7 +316,183 @@
     font-family: monospace;
 }
 
-.text-muted { color: #8696a0; }
-.italic { font-style: italic; }
+/* Provider Cards */
+.provider-card {
+    padding: 18px 20px;
+    border-radius: 12px;
+    margin-bottom: 10px;
+}
+
+.provider-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.provider-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.provider-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    flex-shrink: 0;
+}
+
+.provider-heading-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.provider-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #111b21;
+}
+
+.provider-subtitle {
+    font-size: 12px;
+    color: #8696a0;
+}
+
+/* Groups */
+.provider-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* Statistics */
+.provider-stats {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, 100px), 1fr)
+    );
+    background: #f8f9fa;
+    border-radius: 10px;
+    padding: 14px 8px;
+}
+
+.provider-stat {
+    text-align: center;
+    padding: 2px 8px;
+    min-width: 0;
+}
+
+.provider-stat + .provider-stat {
+    border-left: 1px solid #e9edef;
+}
+
+.provider-stat-value {
+    font-size: 21px;
+    font-weight: 600;
+    color: #111b21;
+    font-variant-numeric: tabular-nums;
+}
+
+.provider-stat-label {
+    font-size: 11px;
+    color: #8696a0;
+    margin-top: 4px;
+}
+
+/* Detail rows */
+.provider-detail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.provider-detail {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.detail-icon {
+    width: 18px;
+    text-align: center;
+    font-size: 15px;
+    color: #8696a0;
+    flex-shrink: 0;
+}
+
+.provider-detail-content {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.provider-detail-label {
+    font-size: 11px;
+    color: #8696a0;
+}
+
+.provider-detail-value {
+    font-size: 13px;
+    color: #111b21;
+    overflow-wrap: anywhere;
+}
+
+.font-mono {
+    font-family: monospace;
+    font-size: 12px;
+}
+
+/* Tags */
+.provider-tags-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.provider-tags-heading {
+    font-size: 12px;
+    color: #667781;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.provider-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.identifier-pill {
+    background: #f0f2f5;
+    color: #37474f;
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 20px;
+    border: 1px solid #e9edef;
+    font-family: monospace;
+}
+
+/* Mobile */
+@media (max-width: 400px) {
+    .provider-card {
+        padding: 16px;
+    }
+
+    .provider-stat-value {
+        font-size: 18px;
+    }
+}
+
 </style>
 {% endblock %}

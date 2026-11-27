@@ -41,6 +41,31 @@ class ImmichProvider(MemoryProvider):
         self.bearer_token = response.json()["accessToken"]
         return self.bearer_token
 
+    async def get_profile_sections(self, person_profile: dict) -> dict:
+        person_id = person_profile.get('provider_details', {}).get('immich', {}).get('person_id', '')
+        if not person_id:
+            return {}
+        return {
+            "id": "immich",
+            "subtitle": "Facial recognition",
+            "icon": "fas fa-images",
+            "color": "#ff5722",
+
+            "groups": [
+                {
+                    "type": "details",
+                    "items": [
+                        {
+                            "icon": "fas fa-fingerprint",
+                            "label": "Person ID",
+                            "value": person_id,
+                            "monospace": True
+                        }
+                    ]
+                }
+            ]
+        }
+
     async def _fetch(self,
                      start_date: date,
                      end_date: date,
