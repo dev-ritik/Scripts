@@ -3,11 +3,13 @@ import os
 import re
 import tempfile
 from abc import ABC
-from datetime import datetime, date, time
+from collections import Counter
+from datetime import datetime, date, time, timedelta
 from enum import Enum
 from typing import List, Dict, Tuple, Optional
 
 import aiofiles
+from dateutil.relativedelta import relativedelta
 
 from configs import MAXIMUM_DATE, MINIMUM_DATE
 from privacy import get_current_privacy_rules
@@ -58,7 +60,7 @@ class Message:
         self.message = message or ''
         self.sender = sender
         self.provider = provider
-        self.context = context
+        self.context: dict | None = context
         self.chat_name = chat_name
         self.is_group = is_group
         self.media_type = media_type
@@ -283,3 +285,102 @@ class MemoryProvider(ABC):
         finally:
             if os.path.exists(output_path):
                 os.remove(output_path)
+
+    @staticmethod
+    def get_longest_streak(datetimes: list[datetime]) -> int:
+        if not datetimes:
+            return 0
+
+        # 1. Extract unique calendar dates and sort them
+        unique_dates = sorted({dt.date() for dt in datetimes})
+
+        longest = 1
+        current = 1
+
+        # 2. Compare each date with the previous date
+        for prev, curr in zip(unique_dates, unique_dates[1:]):
+            if curr - prev == timedelta(days=1):
+                current += 1
+                longest = max(longest, current)
+            else:
+                current = 1
+
+        return longest
+
+    @staticmethod
+    def get_activity_stats(timestamps: list[datetime]) -> list[dict]:
+        if not timestamps:
+            return []
+
+        # 1. Most active 2-hour period (e.g., 22:00 -> "10 PM – 12 AM")
+        hour_buckets = Counter((dt.hour // 2) * 2 for dt in timestamps)
+        peak_start_hour = hour_buckets.most_common(1)[0][0]
+
+        def format_hour(h: int) -> str:
+            return datetime.strptime(str(h % 24), "%H").strftime("%-I %p")  # Use "%#I %p" on Windows
+
+        most_active_period = f"{format_hour(peak_start_hour)} – {format_hour(peak_start_hour + 2)}"
+
+        # 2. Most active weekday (e.g., "Saturday")
+        weekday_counts = Counter(dt.strftime("%A") for dt in timestamps)
+        most_active_weekday = weekday_counts.most_common(1)[0][0]
+
+        # 3. Daily counts (for average & single-day peak)
+        daily_counts = Counter(dt.date() for dt in timestamps)
+
+        avg_per_active_day = round(len(timestamps) / len(daily_counts), 1)
+        most_in_one_day = max(daily_counts.values())
+
+        first_message = timestamps[0]
+        last_message = timestamps[-1]
+        diff = relativedelta(last_message, first_message)
+        diff_text = []
+        if diff.years:
+            diff_text.append(f"{diff.years} year{'s' if diff.years != 1 else ''}")
+        if diff.months:
+            diff_text.append(f"{diff.months} month{'s' if diff.months != 1 else ''}")
+
+        diff_text = ", ".join(diff_text) or "0 months"
+
+        return [
+            {
+                "icon": "fas fa-calendar-plus",
+                "label": "First message",
+                "value": first_message.date()
+            },
+            {
+                "icon": "far fa-clock",
+                "label": "Last message",
+                "value": last_message.date()
+            },
+            {
+                "icon": "fas fa-hourglass-half",
+                "label": "Connection duration",
+                "value": diff_text
+            },
+            {
+                "icon": "fas fa-fire",
+                "label": "Longest active streak",
+                "value": f"{MemoryProvider.get_longest_streak(timestamps)} consecutive days"
+            },
+            {
+                "icon": "fas fa-moon",
+                "label": "Most active period",
+                "value": most_active_period,
+            },
+            {
+                "icon": "fas fa-calendar-day",
+                "label": "Most active weekday",
+                "value": most_active_weekday,
+            },
+            {
+                "icon": "fas fa-comment-dots",
+                "label": "Average messages per active day",
+                "value": f"{avg_per_active_day}",
+            },
+            {
+                "icon": "fas fa-bolt",
+                "label": "Most messages in one day",
+                "value": f"{most_in_one_day}",
+            },
+        ]

@@ -146,14 +146,24 @@ class MemoryAggregator:
         return await self.providers[provider].get_asset(asset_id)
 
     async def get_profile_sections(self, person_profile: dict):
-        sections = []
+        providers = list(self.providers.values())
+        tasks = [
+            provider.get_profile_sections(person_profile)
+            for provider in providers
+        ]
 
-        for provider in self.providers.values():
-            profile_sections = await provider.get_profile_sections(person_profile)
+        # Exceptions are returned as objects instead of crashing the whole batch
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        sections = []
+        for provider, profile_sections in zip(providers, results):
+            if isinstance(profile_sections, Exception):
+                # Optional: log the error here
+                continue
             if not profile_sections:
                 continue
-            profile_sections['title']= provider.NAME
 
+            profile_sections['title'] = provider.NAME
             sections.append(profile_sections)
 
         return sections

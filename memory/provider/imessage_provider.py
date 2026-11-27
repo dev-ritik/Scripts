@@ -111,6 +111,7 @@ class IMessageProvider(MemoryProvider):
             return {}
 
         messages = await self.fetch(start_date=MINIMUM_DATE, end_date=MAXIMUM_DATE, senders=[person_profile.get('display_name')])
+        activity_stats = self.get_activity_stats([message.datetime for message in messages])
 
         return {
             "id": "imessage",
@@ -127,18 +128,7 @@ class IMessageProvider(MemoryProvider):
                 },
                 {
                     "type": "details",
-                    "items": [
-                        {
-                            "icon": "far fa-calendar-alt",
-                            "label": "First interaction",
-                            "value": messages[0].datetime.date()
-                        },
-                        {
-                            "icon": "far fa-clock",
-                            "label": "Last interaction",
-                            "value": messages[-1].datetime.date()
-                        }
-                    ]
+                    "items": activity_stats
                 },
                 {
                     "type": "tags",

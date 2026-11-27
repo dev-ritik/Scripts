@@ -137,6 +137,110 @@ class InstagramProvider(MemoryProvider):
         for context in existing_contexts:
             context.update(new_context)
 
+    async def get_profile_sections(self, person_profile: dict) -> dict:
+        messages = await self.fetch(start_date=MINIMUM_DATE, end_date=MAXIMUM_DATE,
+                                    senders=[person_profile.get('display_name')])
+
+        activity_stats = self.get_activity_stats([message.datetime for message in messages])
+
+        return {
+            "id": "Instagram",
+            "subtitle": "Chat history and interaction statistics",
+            "icon": "fab fa-instagram",
+            "color": "#E1306C",
+
+            "groups": [
+
+                # 1. Overall conversation statistics
+                {
+                    "type": "stats",
+                    "items": [
+                        {"label": "Total messages", "value": len(messages)},
+                    ]
+                },
+
+                # 2. Conversation timeline
+                {
+                    "type": "details",
+                    "items": activity_stats
+                },
+
+                # 3. Message types
+                {
+                    "type": "stats",
+                    "items": [
+                        {"label": "Plain text messages",
+                         "value": sum(1 for message in messages if message.media_type == MediaType.TEXT)},
+                        {"label": "Media text messages",
+                         "value": sum(1 for message in messages if message.media_type == MediaType.MIXED)},
+                        {"label": "Media messages",
+                         "value": sum(1 for message in messages if message.media_type == MediaType.NON_TEXT)},
+                        # TODO:
+                        # {"label": "Images", "value": 1850},
+                        # {"label": "Videos", "value": 340},
+                    ]
+                },
+
+                {
+                    "type": "details",
+                    "items": [
+                        # TODO:
+                        # {
+                        #     "icon": "fas fa-microphone",
+                        #     "label": "Voice messages",
+                        #     "value": "425"
+                        # },
+                        # {
+                        #     "icon": "fas fa-heart",
+                        #     "label": "Message reactions",
+                        #     "value": "620"
+                        # },
+                        {
+                            "icon": "fas fa-share",
+                            "label": "Posts and reels shared",
+                            "value": sum(
+                                1 for message in messages if
+                                message.context and message.context.get("content_type") == 'share'),
+                        },
+                        {
+                            "icon": "fas fa-map-marker-alt",
+                            "label": "Location shares",
+                            "value": sum(
+                                1 for message in messages if message.context and message.context.get("location")),
+                        },
+                        {
+                            "icon": "fas fa-phone",
+                            "label": "Calls made",
+                            "value": sum(
+                                1 for message in messages if message.context and message.context.get("voice_call")),
+                        },
+                        # TODO:
+                        # {
+                        #     "icon": "fas fa-sticky-note",
+                        #     "label": "Stickers",
+                        #     "value": "210"
+                        # },
+                        # {
+                        #     "icon": "fas fa-poll",
+                        #     "label": "Polls",
+                        #     "value": "12"
+                        # }
+                    ]
+                },
+
+                # 4. Interaction patterns
+                {
+                    "type": "stats",
+                    "items": [
+                        {"label": "Active days", "value": len(set([message.datetime.date() for message in messages]))},
+                        # {"label": "Media shared", "value": 2250},
+                        # {"label": "Reactions", "value": 840},
+                    ]
+                },
+            ]
+        }
+
+
     @staticmethod
     def parse_json(data,
                    name_from_file,
