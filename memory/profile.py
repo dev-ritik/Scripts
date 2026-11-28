@@ -116,7 +116,7 @@ async def get_immich_ids_from_senders(senders: List[str]) -> List[str]:
     return immich_ids
 
 
-async def get_all_imessage_chat_ids_from_senders() -> Dict[str, list]:
+async def get_all_people_imessage_chat_ids_mappings() -> Dict[str, list]:
     profile_json = await get_profile_json()
     chat_identifiers = {}
     for sender, user_profile in profile_json.items():

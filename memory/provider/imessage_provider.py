@@ -10,7 +10,7 @@ import aiofiles
 
 from configs import USER, MINIMUM_DATE, MAXIMUM_DATE
 from init import DATA_DIR
-from profile import get_all_imessage_chat_ids_from_senders
+from profile import get_all_people_imessage_chat_ids_mappings
 from provider.base_provider import MemoryProvider, Message, MediaType, MessageType
 
 
@@ -107,13 +107,24 @@ class IMessageProvider(MemoryProvider):
 
     async def get_profile_sections(self, person_profile: dict) -> dict:
         chat_identifier = person_profile.get('provider_details', {}).get('imessage', {}).get('chat_identifier')
-        if not chat_identifier:
+
+        if chat_identifier:
+            chat_identifier_section = {
+                "type": "tags",
+                "label": "Connected identifiers",
+                "icon": "fas fa-at",
+                "items": chat_identifier
+            }
+        elif person_profile['display_name'] == USER:
+            # User has no chat identifier
+            chat_identifier_section = None
+        else:
             return {}
 
         messages = await self.fetch(start_date=MINIMUM_DATE, end_date=MAXIMUM_DATE, senders=[person_profile.get('display_name')])
         activity_stats = self.get_activity_stats([message.datetime for message in messages])
 
-        return {
+        profile_sections = {
             "id": "imessage",
             "subtitle": "Messaging history",
             "icon": "fab fa-apple",
@@ -130,14 +141,11 @@ class IMessageProvider(MemoryProvider):
                     "type": "details",
                     "items": activity_stats
                 },
-                {
-                    "type": "tags",
-                    "label": "Connected identifiers",
-                    "icon": "fas fa-at",
-                    "items": chat_identifier
-                }
             ]
         }
+        if chat_identifier_section:
+            profile_sections['groups'].append(chat_identifier_section)
+        return profile_sections
 
     async def _fetch(self,
                      start_date: date,
@@ -147,121 +155,140 @@ class IMessageProvider(MemoryProvider):
                      senders: List[str] = None,
                      search_regex: str = None) -> List[Message]:
         messages = []
+        get_my_messages = not senders or USER in senders
 
         start_ns = self.to_apple_time(datetime.combine(start_date, datetime.min.time()))
         end_ns = self.to_apple_time(datetime.combine(end_date, datetime.max.time()))
 
-        sender_chat_identifiers = await get_all_imessage_chat_ids_from_senders()
-        if senders and not self.PLATFORM_USERNAME in senders:
-            # Get messages from only the requested senders
-            # Since this is admin's own messages, we should get all messages from all senders if admin is in requested senders
+        all_people_chat_identifiers = await get_all_people_imessage_chat_ids_mappings()
 
-            requested_chat_identifiers = {}
-            for sender in senders:
-                if sender in sender_chat_identifiers:
-                    requested_chat_identifiers[sender] = sender_chat_identifiers[sender]
-                else:
-                    continue
-            if not requested_chat_identifiers:
-                return []
-            sender_chat_identifiers = requested_chat_identifiers
+        # You should not treat message.handle_id as the sender identifier for every message.
+        # is_from_me = 1: The message was sent by you.
+        # is_from_me = 0: The message was received from someone else.
 
         # Create a reverse mapping of chat_identifier to sender
-        chat_identifier_sender = {}
-        for sender, chat_identifiers in sender_chat_identifiers.items():
-            for chat_identifier in chat_identifiers:
-                chat_identifier_sender[chat_identifier] = sender
+        all_chat_identifier_sender = {
+            chat_id: sender
+            for sender, chat_ids in all_people_chat_identifiers.items()
+            for chat_id in chat_ids
+        }
 
-        chat_identifiers = chat_identifier_sender.keys()
+        if senders:
+            target_senders = set(senders)
+            target_people_chat_identifiers = {
+                k: v for k, v in all_people_chat_identifiers.items() if k in target_senders
+            }
+            if not target_people_chat_identifiers and not get_my_messages:
+                return []
+        else:
+            target_people_chat_identifiers = all_people_chat_identifiers
 
-        if len(chat_identifiers) == 0:
+        # Create a reverse mapping of chat_identifier to sender
+        target_chat_identifier_sender = {
+            chat_id: sender
+            for sender, chat_ids in target_people_chat_identifiers.items()
+            for chat_id in chat_ids
+        }
+
+        if len(target_chat_identifier_sender) == 0 and not get_my_messages:
             return []
-        chat_identifiers = IMessageProvider._list_to_query_string(chat_identifiers)
 
-        query = f"""
-WITH attachments AS (
-    SELECT
-        maj.message_id,
-        json_group_array(
-            json_object(
-                'attachment_id', a.ROWID,
-                'filename', a.filename,
-                'mime_type', a.mime_type,
-                'original_name', a.transfer_name
-            )
-        ) AS attachments
-    FROM message_attachment_join maj
-    JOIN attachment a
-        ON maj.attachment_id = a.ROWID
-    GROUP BY maj.message_id
-),
+        query = """
+                WITH matching_chats AS (SELECT DISTINCT chj.chat_id
+                                        FROM chat_handle_join chj
+                                                 JOIN handle h
+                                                      ON chj.handle_id = h.ROWID
+                                        WHERE h.id IN (SELECT value
+                                                       FROM json_each(:participants_json))),
 
-participants AS (
-    SELECT
-        chj.chat_id,
-        json_group_array(
-            DISTINCT json_object(
+                     attachments AS (SELECT maj.message_id,
+                                            json_group_array(
+                                                    json_object(
+                                                            'attachment_id', a.ROWID,
+                                                            'filename', a.filename,
+                                                            'mime_type', a.mime_type,
+                                                            'original_name', a.transfer_name
+                                                    )
+                                            ) AS attachments
+                                     FROM message_attachment_join maj
+                                              JOIN attachment a
+                                                   ON maj.attachment_id = a.ROWID
+                                     GROUP BY maj.message_id),
+
+                     participants AS (SELECT chj.chat_id,
+                                             json_group_array(
+                                                 DISTINCT json_object(
                 'handle_id', h2.ROWID,
                 'identifier', h2.id
             )
         ) AS participants
-    FROM chat_handle_join chj
-    JOIN handle h2
-        ON chj.handle_id = h2.ROWID
-    GROUP BY chj.chat_id
-)
+                                      FROM chat_handle_join chj
+                                               JOIN handle h2
+                                                    ON chj.handle_id = h2.ROWID
+                                      GROUP BY chj.chat_id)
 
-SELECT
-    m.ROWID          AS message_id,
-    m.text           AS message_text,
-    m.attributedBody AS attributed_body,
-    m.handle_id,
-    h.id             AS handle_identifier,
-    m.date,
-    m.guid,
-    m.account,
-    c.chat_identifier,
+                SELECT m.ROWID          AS message_id,
+                       m.text           AS message_text,
+                       m.attributedBody AS attributed_body,
+                       m.handle_id,
+                       h.id             AS handle_identifier,
+                       m.date,
+                       m.guid,
+                       m.account,
+                       c.chat_identifier,
 
-    (c.style = 43) AS is_group_chat,
-    c.display_name AS room_name,
+                       (c.style = 43)   AS is_group_chat,
+                       c.display_name   AS room_name,
 
-    datetime(
-        m.date / 1000000000 + strftime('%s','2001-01-01'),
-        'unixepoch'
-    ) AS timestamp,
+                       datetime(
+                               m.date / 1000000000 + strftime('%s', '2001-01-01'),
+                               'unixepoch'
+                       ) AS timestamp,
 
     m.is_from_me,
     m.service,
     m.cache_has_attachments,
 
     COALESCE(att.attachments, '[]') AS attachments,
-    COALESCE(p.participants, '[]')  AS participants
+    COALESCE(p.participants, '[]') AS participants
 
-FROM message m
+                FROM message m
+                    JOIN chat_message_join cmj
+                ON m.ROWID = cmj.message_id
+                    JOIN chat c
+                    ON cmj.chat_id = c.ROWID
+                    LEFT JOIN handle h
+                    ON m.handle_id = h.ROWID
+                    LEFT JOIN attachments att
+                    ON m.ROWID = att.message_id
+                    LEFT JOIN participants p
+                    ON c.ROWID = p.chat_id
 
-JOIN chat_message_join cmj
-    ON m.ROWID = cmj.message_id
-JOIN chat c
-    ON cmj.chat_id = c.ROWID
+                WHERE
+                    m.date BETWEEN :start_ns
+                  AND :end_ns
 
-LEFT JOIN handle h
-    ON m.handle_id = h.ROWID
+                  AND (
+                    c.ROWID IN (SELECT chat_id FROM matching_chats)
 
-LEFT JOIN attachments att
-    ON m.ROWID = att.message_id
+                   OR (
+                    :include_all_sent = 1
+                  AND m.is_from_me = 1
+                    )
+                    )
 
-LEFT JOIN participants p
-    ON c.ROWID = p.chat_id
+                ORDER BY m.date ASC;
 
-WHERE
-    c.chat_identifier IN {chat_identifiers}
-    AND m.date BETWEEN {start_ns} AND {end_ns}
-
-ORDER BY
-    m.date ASC;
                 """
 
-        rows = IMessageProvider.query_sms_db(query, ())
+        params = {
+            "participants_json": json.dumps(list(target_chat_identifier_sender.keys())),
+            "include_all_sent": get_my_messages,
+            "start_ns": start_ns,
+            "end_ns": end_ns,
+        }
+
+        rows = IMessageProvider.query_sms_db(query, params)
 
         pattern = re.compile(search_regex) if search_regex else None
 
@@ -269,35 +296,34 @@ ORDER BY
             names = []
 
             for participant in participants:
-                name = chat_identifier_sender.get(participant["identifier"]) or participant["identifier"]
-                if name != self.PLATFORM_USERNAME:
-                    names.append(name)
+                name = all_chat_identifier_sender.get(participant["identifier"]) or participant["identifier"]
+                names.append(name)
+            names.append(USER)
 
             return " and ".join(names)
 
         for row in rows:
             if row["is_group_chat"] == 1 and ignore_groups:
                 continue
-            # print(row['guid'])
-            text = row["message_text"]
-            if not text:
-                text = IMessageProvider._decode_attributed_body(row["attributed_body"])
-            # print("Timestamp:", row["timestamp"])
+            text = row["message_text"] or IMessageProvider._decode_attributed_body(row["attributed_body"])
             _dt = datetime.strptime(row["timestamp"], "%Y-%m-%d %H:%M:%S")
-            sender_id = row["handle_identifier"] if row["handle_identifier"] and row["handle_identifier"] != 0 else row[
-                'chat_identifier']
-            sender_name = chat_identifier_sender[sender_id]
-            chat_name = sender_name if row['is_group_chat'] == 0 else row["room_name"] or _get_group_chat_name_from_participants(json.loads(row["participants"]))
             if row["is_from_me"] == 1:
+                if not get_my_messages:
+                    # handle_identifier can be wrong in sender's case
+                    continue
                 message_type = MessageType.SENT
                 sender_name = USER
             else:
+                sender_id = row["handle_identifier"]
+                sender_name = target_chat_identifier_sender.get(sender_id)
+                if not sender_name:
+                    continue
                 message_type = MessageType.RECEIVED
-                sender_name = sender_name
 
-            if senders and sender_name not in senders:
-                continue
-            # print("Service:", row["service"])
+            chat_name = sender_name if row['is_group_chat'] == 0 else row[
+                                                                          "room_name"] or _get_group_chat_name_from_participants(
+                json.loads(row["participants"]))
+
             # print("Has Attachments:", row["cache_has_attachments"])
             # TODO: Add support for multiple images per message
             contexts = []
@@ -338,7 +364,7 @@ ORDER BY
                         chat_name=chat_name,
                         media_type=MediaType.TEXT if not context else MediaType.MIXED,
                         context=context,
-                        is_group=False  # TODO: Fix
+                        is_group=row["is_group_chat"]
                     )
                 )
 
@@ -362,11 +388,11 @@ ORDER BY
         return chat_identifiers
 
     async def _get_start_end_date(self) -> Tuple[date | None, date | None]:
-        sender_chat_identifiers = await get_all_imessage_chat_ids_from_senders()
+        people_chat_identifiers = await get_all_people_imessage_chat_ids_mappings()
 
         # Create a reverse mapping of chat_identifier to sender
         all_chat_identifiers = []
-        for sender, chat_identifiers in sender_chat_identifiers.items():
+        for sender, chat_identifiers in people_chat_identifiers.items():
             all_chat_identifiers.extend(chat_identifiers)
 
         if len(all_chat_identifiers) == 0:
@@ -418,12 +444,12 @@ ORDER BY
         Note: If cp fails with `Operation not permitted`, you may need to give full system access to the terminal
         """
 
-        sender_chat_identifiers = await get_all_imessage_chat_ids_from_senders()
+        people_chat_identifiers = await get_all_people_imessage_chat_ids_mappings()
         BACKUP_ROOT_FOLDER = "00008140-000C482014D1801C"  # Configure
 
         # Create a reverse mapping of chat_identifier to sender
         all_chat_identifiers = []
-        for sender, chat_identifiers in sender_chat_identifiers.items():
+        for sender, chat_identifiers in people_chat_identifiers.items():
             all_chat_identifiers.extend(chat_identifiers)
 
         if len(all_chat_identifiers) == 0:

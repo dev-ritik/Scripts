@@ -2,6 +2,7 @@ import asyncio
 import os
 import re
 import tempfile
+import traceback
 from abc import ABC
 from collections import Counter
 from datetime import datetime, date, time, timedelta
@@ -196,12 +197,16 @@ class MemoryProvider(ABC):
             return memories
         if start_date and end_date and (end_date < _provider_start_date or start_date > _provider_end_date):
             return memories
-        memories = await self._fetch(start_date=start_date,
-                                    end_date=end_date,
-                                    ignore_groups=ignore_groups,
-                                    exclude_system_messages=exclude_system_messages,
-                                    senders=senders,
-                                    search_regex=search_regex)
+        try:
+            memories = await self._fetch(start_date=start_date,
+                                        end_date=end_date,
+                                        ignore_groups=ignore_groups,
+                                        exclude_system_messages=exclude_system_messages,
+                                        senders=senders,
+                                        search_regex=search_regex)
+        except Exception as e:
+            print(f'Error while fetching {self.NAME}')
+            traceback.print_exc()
         print(f"Done fetching from {self.NAME}")
         memories.sort(key=lambda memory: memory.datetime)
 

@@ -5,7 +5,7 @@ from typing import List
 from dateutil import parser
 
 import configs
-from profile import get_all_hinge_like_times, get_all_hinge_match_ids
+from profile import get_all_hinge_like_times, get_all_hinge_match_ids, get_regex_from_name
 from provider.base_provider import MemoryProvider, Message, MediaType, MessageType
 from provider.hinge_merge_helper import HingeParser, Conversation, LikeItem
 
@@ -96,12 +96,7 @@ class HingeProvider(MemoryProvider):
                      search_regex: str = None) -> List[Message]:
         messages = []
 
-        if senders:
-            # TODO: Now Hinge can provide data of other users
-            if len(senders) != 1:
-                return messages
-            if senders[0].lower() != configs.USER.lower():
-                return messages
+        sender_regexes = [await get_regex_from_name(sender) for sender in senders] if senders else None
 
         pattern = re.compile(search_regex) if search_regex else None
 
@@ -131,12 +126,16 @@ class HingeProvider(MemoryProvider):
                 if pattern and pattern.search(text) is None:
                     continue
 
+                sender = configs.USER if chat_data.message_type == MessageType.SENT else chat_name
+                if sender_regexes and not self._sender_matched(sender, sender_regexes):
+                    continue
+
                 messages.append(
                     Message(
                         _dt.astimezone(timezone.utc).replace(tzinfo=None),
                         chat_data.message_type,
                         text,
-                        sender=configs.USER if chat_data.message_type == MessageType.SENT else chat_name,
+                        sender=sender,
                         provider=HingeProvider.NAME,
                         chat_name=chat_name,
                         media_type=MediaType.TEXT,
@@ -144,6 +143,10 @@ class HingeProvider(MemoryProvider):
                         is_group=False
                     )
                 )
+
+        sender = configs.USER  # Hinge just gives own likes
+        if sender_regexes and not self._sender_matched(sender, sender_regexes):
+            return messages
 
         for like_data in likes:
             chat_name = ''
@@ -172,7 +175,7 @@ class HingeProvider(MemoryProvider):
                     _dt.astimezone(timezone.utc).replace(tzinfo=None),
                     MessageType.SENT,
                     text,
-                    sender=configs.USER,  # Hinge just gives own likes
+                    sender=sender,
                     provider=HingeProvider.NAME,
                     chat_name=chat_name,
                     media_type=MediaType.TEXT,

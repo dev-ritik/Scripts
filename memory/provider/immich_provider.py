@@ -191,6 +191,9 @@ class ImmichProvider(MemoryProvider):
         if not person_id:
             return {}
 
+        if not self.is_working():
+            return {}
+
         stats = await self.get_immich_person_summary(person_id)
 
         most_photographed = stats["most_photographed_year"]
